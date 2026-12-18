@@ -1,8 +1,6 @@
 package dev.rdh.argentum.mixin.features.font;
 
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
-import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.client.render.TextRenderer;
 import net.minecraft.client.render.platform.GlStateManager;
 import net.minecraft.client.render.texture.TextureManager;
@@ -82,10 +80,7 @@ public abstract class TextRendererMixin implements TextRendererExtension {
     private final TextBatcher argentum$batcher = new TextBatcher();
 
     @Unique
-    private boolean argentum$shadowPending;
-
-    @Unique
-    private boolean argentum$skipMainLayer;
+    private String argentum$skipMainLayer;
 
     @Unique
     private int argentum$shadowColor;
@@ -98,6 +93,15 @@ public abstract class TextRendererMixin implements TextRendererExtension {
 
     @Unique
     private int argentum$shadowEndColor;
+
+    @Unique
+    private float argentum$shadowEndRed;
+
+    @Unique
+    private float argentum$shadowEndGreen;
+
+    @Unique
+    private float argentum$shadowEndBlue;
 
     @Override
     public TextBatcher argentum$getBatcher() {
@@ -128,31 +132,8 @@ public abstract class TextRendererMixin implements TextRendererExtension {
         this.argentum$batcher.clearCaches();
     }
 
-    @WrapMethod(method = "draw(Ljava/lang/String;FFIZ)I")
-    private int argentum$drawShadowed(String text, float x, float y, int color, boolean shadow, Operation<Integer> original) {
-        boolean pending = this.argentum$shadowPending;
-        boolean skip = this.argentum$skipMainLayer;
-        int shadowColor = this.argentum$shadowColor;
-        float advance = this.argentum$shadowAdvance;
-        int endStyle = this.argentum$shadowEndStyle;
-        int endColor = this.argentum$shadowEndColor;
-        this.argentum$shadowPending = shadow && text != null;
-        this.argentum$skipMainLayer = false;
-        try {
-            return original.call(text, x, y, color, shadow);
-        } finally {
-            this.argentum$shadowPending = pending;
-            this.argentum$skipMainLayer = skip;
-            this.argentum$shadowColor = shadowColor;
-            this.argentum$shadowAdvance = advance;
-            this.argentum$shadowEndStyle = endStyle;
-            this.argentum$shadowEndColor = endColor;
-        }
-    }
-
     @Unique
     private boolean argentum$drawShadowedLayer(String text) {
-        this.argentum$shadowPending = false;
         int color = this.argentum$shadowColor;
         int shade = this.argentum$batcher.shadowShade(text, color, this.colors, this.unicode);
         if (shade == 0) return false;
@@ -168,7 +149,10 @@ public abstract class TextRendererMixin implements TextRendererExtension {
         this.argentum$shadowAdvance = advance;
         this.argentum$shadowEndStyle = this.argentum$batcher.endStyle();
         this.argentum$shadowEndColor = this.argentum$batcher.endColor();
-        this.argentum$skipMainLayer = true;
+        this.argentum$shadowEndRed = this.argentum$batcher.red();
+        this.argentum$shadowEndGreen = this.argentum$batcher.green();
+        this.argentum$shadowEndBlue = this.argentum$batcher.blue();
+        this.argentum$skipMainLayer = text;
         this.argentum$advanceShadowed();
         return true;
     }
@@ -183,23 +167,49 @@ public abstract class TextRendererMixin implements TextRendererExtension {
     @Inject(method = "drawLayer(Ljava/lang/String;FFIZ)I", at = @At("HEAD"))
     private void argentum$flushBeforeImmediateText(String text, float x, float y, int color, boolean shadow,
             CallbackInfoReturnable<Integer> cir) {
-        if (shadow && this.argentum$shadowPending) {
+        if (this.argentum$batcher.shouldFlushBeforeImmediate(text)) {
+            this.argentum$flushKeepingShadowState();
+        }
+        if (shadow) {
+            this.argentum$skipMainLayer = null;
             this.argentum$shadowColor = (color & 0xFC000000) == 0 ? color | 0xFF000000 : color;
         }
-        if (this.argentum$batcher.shouldFlushBeforeImmediate(text)) {
-            this.argentum$batcher.runBeforeImmediateText();
-        }
+    }
+
+    @Unique
+    private void argentum$flushKeepingShadowState() {
+        String skip = this.argentum$skipMainLayer;
+        int shadowColor = this.argentum$shadowColor;
+        float advance = this.argentum$shadowAdvance;
+        int endStyle = this.argentum$shadowEndStyle;
+        int endColor = this.argentum$shadowEndColor;
+        float endRed = this.argentum$shadowEndRed;
+        float endGreen = this.argentum$shadowEndGreen;
+        float endBlue = this.argentum$shadowEndBlue;
+        this.argentum$skipMainLayer = null;
+        this.argentum$batcher.runBeforeImmediateText();
+        this.argentum$skipMainLayer = skip;
+        this.argentum$shadowColor = shadowColor;
+        this.argentum$shadowAdvance = advance;
+        this.argentum$shadowEndStyle = endStyle;
+        this.argentum$shadowEndColor = endColor;
+        this.argentum$shadowEndRed = endRed;
+        this.argentum$shadowEndGreen = endGreen;
+        this.argentum$shadowEndBlue = endBlue;
     }
 
     @Inject(method = "drawLayer(Ljava/lang/String;Z)V", at = @At("HEAD"), cancellable = true)
     private void argentum$beginLayer(String text, boolean shadow, CallbackInfo ci) {
-        if (shadow && this.argentum$shadowPending && this.argentum$drawShadowedLayer(text)) {
+        if (shadow && this.argentum$drawShadowedLayer(text)) {
             ci.cancel();
             return;
         }
-        if (!shadow && this.argentum$skipMainLayer) {
-            this.argentum$skipMainLayer = false;
+        String skip = this.argentum$skipMainLayer;
+        this.argentum$skipMainLayer = null;
+        if (!shadow && text.equals(skip)) {
             this.argentum$advanceShadowed();
+            GlStateManager.color4f(this.argentum$shadowEndRed, this.argentum$shadowEndGreen, this.argentum$shadowEndBlue, this.a);
+            this.argentum$batcher.setColor(this.argentum$shadowEndRed, this.argentum$shadowEndGreen, this.argentum$shadowEndBlue, this.a);
             ci.cancel();
             return;
         }
