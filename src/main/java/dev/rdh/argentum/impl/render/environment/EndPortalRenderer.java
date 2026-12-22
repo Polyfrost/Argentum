@@ -137,12 +137,12 @@ public final class EndPortalRenderer {
     }
 
     public boolean render(BlockEntity entity, float tickDelta) {
-        if (!(entity instanceof EndPortalBlockEntity) || this.worldRenderer == null || this.mode != IDLE) return false;
+        if (!(entity instanceof EndPortalBlockEntity) || entity.isRemoved() || this.worldRenderer == null || this.mode != IDLE) return false;
         if (this.handled.contains(entity)) return true;
         if (!Argentum.CONFIG.fasterEndPortals || this.failed) return false;
         if (this.portals.isEmpty()) {
             this.worldRenderer.forEachVisibleBlockEntity(other -> {
-                if (other instanceof EndPortalBlockEntity && this.worldRenderer.isBlockEntityInFrustum(other)) this.portals.add(other);
+                if (other instanceof EndPortalBlockEntity && !other.isRemoved() && this.worldRenderer.isBlockEntityInFrustum(other)) this.portals.add(other);
             });
         }
         int y = entity.getPos().getY();
