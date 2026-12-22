@@ -19,6 +19,7 @@ import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderInterface;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderComponent;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderOptions;
 import org.embeddedt.embeddium.impl.render.chunk.shader.ChunkShaderTextureSlot;
+import org.embeddedt.embeddium.impl.render.chunk.terrain.TerrainRenderPass;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexType;
 import org.embeddedt.embeddium.impl.render.viewport.Viewport;
 import org.embeddedt.embeddium.impl.util.position.SectionPos;
@@ -34,6 +35,7 @@ import dev.rdh.argentum.impl.render.terrain.compile.ArgentumChunkBuildContext;
 import dev.rdh.argentum.impl.render.terrain.compile.PrimitiveBuiltRenderSectionData;
 import dev.rdh.argentum.impl.render.terrain.compile.task.ChunkBuilderMeshingTask;
 import dev.rdh.argentum.impl.render.terrain.fog.ArgentumFogService;
+import dev.rdh.argentum.impl.render.terrain.fog.TerrainFog;
 import dev.rdh.argentum.impl.world.cloned.ChunkRenderContext;
 import dev.rdh.argentum.impl.world.cloned.ClonedChunkSectionCache;
 
@@ -43,7 +45,11 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.client.render.texture.TextureAtlasSprite;
 import net.minecraft.world.World;
 
+import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
+
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 public class ArgentumRenderSectionManager extends RenderSectionManager {
     private final World world;
@@ -184,15 +190,29 @@ public class ArgentumRenderSectionManager extends RenderSectionManager {
 
     private static class ChunkRenderer extends DefaultChunkRenderer {
         private final ChunkProgramCache cache;
+        private final Map<TerrainRenderPass, Map<ChunkFogMode, GlProgram<ChunkShaderInterface>>> passPrograms = new Reference2ReferenceOpenHashMap<>();
 
         public ChunkRenderer(RenderDevice device, RenderPassConfiguration<?> renderPassConfiguration, ChunkProgramCache cache) {
             super(device, renderPassConfiguration, ArgentumFogService.INSTANCE, ArgentumGlStateService.INSTANCE);
             this.cache = cache;
             renderPassConfiguration.getAllKnownRenderPasses().forEach(pass -> {
                 for (ChunkFogMode fogMode : ChunkFogMode.values()) {
-                    this.compileProgram(new ChunkShaderOptions(List.of(fogMode), pass, renderPassConfiguration.terrainSampling()));
+                    this.compileProgram(new ChunkShaderOptions(List.of(new TerrainFog(fogMode)), pass, renderPassConfiguration.terrainSampling()));
                 }
             });
+        }
+
+        // hashing ChunkShaderOptions walks every field of the pass, which is too slow to do for each pass of each frame
+        @Override
+        protected GlProgram<ChunkShaderInterface> compileProgram(ChunkShaderOptions options) {
+            ChunkFogMode fogMode = ((TerrainFog)options.components().getFirst()).mode();
+            Map<ChunkFogMode, GlProgram<ChunkShaderInterface>> programs = this.passPrograms.computeIfAbsent(options.pass(), _ -> new EnumMap<>(ChunkFogMode.class));
+            GlProgram<ChunkShaderInterface> program = programs.get(fogMode);
+            if (program == null) {
+                program = super.compileProgram(options);
+                programs.put(fogMode, program);
+            }
+            return program;
         }
 
         @Override
@@ -206,7 +226,7 @@ public class ArgentumRenderSectionManager extends RenderSectionManager {
 
         @Override
         protected List<ChunkShaderComponent.Factory<?>> getShaderComponents() {
-            return List.of(ArgentumFogService.INSTANCE.getTerrainFogMode());
+            return List.of(new TerrainFog(ArgentumFogService.INSTANCE.getTerrainFogMode()));
         }
 
         @Override

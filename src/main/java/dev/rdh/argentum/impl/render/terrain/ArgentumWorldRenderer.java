@@ -358,7 +358,7 @@ public class ArgentumWorldRenderer extends SimpleWorldRenderer<World, ArgentumRe
         return frustum.testAab(x - halfWidth, y, z - halfWidth, x + halfWidth, y + particle.height, z + halfWidth);
     }
 
-    private boolean isBlockEntityInFrustum(BlockEntity blockEntity) {
+    public boolean isBlockEntityInFrustum(BlockEntity blockEntity) {
         Viewport viewport = this.getLastViewport();
         if (viewport == null || !(viewport.getFrustum() instanceof PlaneFrustum frustum)) {
             return true;
@@ -414,6 +414,7 @@ public class ArgentumWorldRenderer extends SimpleWorldRenderer<World, ArgentumRe
         this.nameTagBatch.begin(this.matrices.modelView());
         try {
             this.renderingBlockEntities = true;
+            this.endPortalRenderer.begin(this);
             count = super.renderBlockEntities(partialTicks);
         } catch (RuntimeException | Error exception) {
             this.entityInstancing.discardBatch();
@@ -421,6 +422,7 @@ public class ArgentumWorldRenderer extends SimpleWorldRenderer<World, ArgentumRe
             throw exception;
         } finally {
             this.renderingBlockEntities = false;
+            this.endPortalRenderer.end();
         }
         if (batching) {
             RenderDevice.enterManagedCode();
@@ -439,7 +441,6 @@ public class ArgentumWorldRenderer extends SimpleWorldRenderer<World, ArgentumRe
     @Override
     protected void renderBlockEntityList(List<BlockEntity> list, Float partialTicksBoxed) {
         float partialTicks = partialTicksBoxed;
-        this.endPortalRenderer.begin(list);
         for (var blockEntity : list) {
             if (blockEntity instanceof SkullBlockEntity || blockEntity instanceof SignBlockEntity) this.bakeCandidates.add(blockEntity);
             if (!this.isBlockEntityInFrustum(blockEntity)) continue;
@@ -455,6 +456,5 @@ public class ArgentumWorldRenderer extends SimpleWorldRenderer<World, ArgentumRe
                 }
             }
         }
-        this.endPortalRenderer.end();
     }
 }
