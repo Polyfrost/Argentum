@@ -148,10 +148,10 @@ public final class EndPortalRenderer {
         int y = entity.getPos().getY();
         this.group.clear();
         for (BlockEntity other : this.portals) {
-            if (other.getPos().getY() == y && this.handled.add(other)) this.group.add(other);
+            if (other.getPos().getY() == y && !other.isRemoved() && this.handled.add(other)) this.group.add(other);
         }
         this.renderGroup(y, tickDelta);
-        return true;
+        return this.handled.contains(entity);
     }
 
     private void renderGroup(int y, float tickDelta) {
