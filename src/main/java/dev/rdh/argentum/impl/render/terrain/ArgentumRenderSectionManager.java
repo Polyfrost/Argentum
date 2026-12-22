@@ -35,7 +35,6 @@ import dev.rdh.argentum.impl.render.terrain.compile.ArgentumChunkBuildContext;
 import dev.rdh.argentum.impl.render.terrain.compile.PrimitiveBuiltRenderSectionData;
 import dev.rdh.argentum.impl.render.terrain.compile.task.ChunkBuilderMeshingTask;
 import dev.rdh.argentum.impl.render.terrain.fog.ArgentumFogService;
-import dev.rdh.argentum.impl.render.terrain.fog.TerrainFog;
 import dev.rdh.argentum.impl.world.cloned.ChunkRenderContext;
 import dev.rdh.argentum.impl.world.cloned.ClonedChunkSectionCache;
 
@@ -197,7 +196,7 @@ public class ArgentumRenderSectionManager extends RenderSectionManager {
             this.cache = cache;
             renderPassConfiguration.getAllKnownRenderPasses().forEach(pass -> {
                 for (ChunkFogMode fogMode : ChunkFogMode.values()) {
-                    this.compileProgram(new ChunkShaderOptions(List.of(new TerrainFog(fogMode)), pass, renderPassConfiguration.terrainSampling()));
+                    this.compileProgram(new ChunkShaderOptions(List.of(fogMode), pass, renderPassConfiguration.terrainSampling()));
                 }
             });
         }
@@ -205,7 +204,7 @@ public class ArgentumRenderSectionManager extends RenderSectionManager {
         // hashing ChunkShaderOptions walks every field of the pass, which is too slow to do for each pass of each frame
         @Override
         protected GlProgram<ChunkShaderInterface> compileProgram(ChunkShaderOptions options) {
-            ChunkFogMode fogMode = ((TerrainFog)options.components().getFirst()).mode();
+            ChunkFogMode fogMode = (ChunkFogMode)options.components().getFirst();
             Map<ChunkFogMode, GlProgram<ChunkShaderInterface>> programs = this.passPrograms.computeIfAbsent(options.pass(), _ -> new EnumMap<>(ChunkFogMode.class));
             GlProgram<ChunkShaderInterface> program = programs.get(fogMode);
             if (program == null) {
@@ -226,7 +225,7 @@ public class ArgentumRenderSectionManager extends RenderSectionManager {
 
         @Override
         protected List<ChunkShaderComponent.Factory<?>> getShaderComponents() {
-            return List.of(new TerrainFog(ArgentumFogService.INSTANCE.getTerrainFogMode()));
+            return List.of(ArgentumFogService.INSTANCE.getTerrainFogMode());
         }
 
         @Override

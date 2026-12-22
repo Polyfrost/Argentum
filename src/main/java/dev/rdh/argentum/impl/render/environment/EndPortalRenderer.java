@@ -155,6 +155,14 @@ public final class EndPortalRenderer {
     }
 
     private void renderGroup(int y, float tickDelta) {
+        try {
+            this.drawGroup(y, tickDelta);
+        } finally {
+            Arrays.fill(this.targets, 0, this.targetCount, null);
+        }
+    }
+
+    private void drawGroup(int y, float tickDelta) {
         this.targetCount = 0;
         this.mode = COLLECT;
         try {
